@@ -1,0 +1,1033 @@
+openapi: 3.1.0
+info:
+  title: ORVANTA Attendance API Proposal
+  version: 1.1.0-proposal
+  summary: Historical Phase 3 design proposal; use the canonical OpenAPI contract for implemented APIs
+  description: >-
+    This document contains the broader historical Phase 3 design. Some
+    invitation, scheduling, clocking, history, and recorded-attendance reporting
+    operations have since been implemented. Their actual contracts are in
+    openapi.yaml; proposed operations and schemas here are not authoritative and
+    must not be used to generate production clients.
+    Protected tenant operations require an active verified account and active
+    membership selected by X-Tenant-ID. Owner operations are owner-only.
+    Employee self-service requires an active employee membership and explicit
+    link and never accepts a caller-selected employee ID; owners are denied
+    those routes. Inactive employees cannot clock in, may close an already-open
+    record, and may read own history while account, membership, and link remain
+    active. Invitation acceptance is the sole tenant-resolution exception: it
+    derives a one-operation tenant scope from the verified signed invitation
+    capability and does not require X-Tenant-ID.
+servers:
+  - url: http://absensi.test
+    description: Local proposal origin; replace with approved HTTPS deployment origin.
+tags:
+  - name: Attendance Settings
+  - name: Attendance Scheduling
+  - name: Employee Invitations
+  - name: Employee Identity Links
+  - name: Employee Attendance
+  - name: Attendance Reports
+  - name: Attendance Corrections
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/attendance/settings:
+    get:
+      operationId: getAttendanceSettings
+      tags: [Attendance Settings]
+      summary: Read tenant attendance settings
+      description: Requires verified tenant owner membership.
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: updateAttendanceSettings
+      tags: [Attendance Settings]
+      summary: Update tenant attendance settings
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttendanceSettingsRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/locations/{workLocation}/settings:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: workLocation
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAttendanceLocationSettings
+      tags: [Attendance Settings]
+      summary: Read attendance timezone/settings for a work location
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateAttendanceLocationSettings
+      tags: [Attendance Settings]
+      summary: Configure attendance timezone for a work location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationSettingsRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/shifts:
+    get:
+      operationId: listAttendanceShifts
+      tags: [Attendance Scheduling]
+      summary: List tenant shifts
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createAttendanceShift
+      tags: [Attendance Scheduling]
+      summary: Create a shift definition
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShiftRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/shifts/{shift}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: shift
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAttendanceShift
+      tags: [Attendance Scheduling]
+      summary: Read a shift
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateAttendanceShift
+      tags: [Attendance Scheduling]
+      summary: Update or deactivate a shift
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShiftRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/schedules:
+    get:
+      operationId: listAttendanceSchedules
+      tags: [Attendance Scheduling]
+      summary: List tenant weekly schedules
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createAttendanceSchedule
+      tags: [Attendance Scheduling]
+      summary: Create a weekly schedule template with seven days
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/schedules/{schedule}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: schedule
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAttendanceSchedule
+      tags: [Attendance Scheduling]
+      summary: Read a schedule and its weekly days
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateAttendanceSchedule
+      tags: [Attendance Scheduling]
+      summary: Update or deactivate a schedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/employees/{employee}/schedule-assignments:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: employee
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listEmployeeScheduleAssignments
+      tags: [Attendance Scheduling]
+      summary: List an employee's schedule assignment history
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: createEmployeeScheduleAssignment
+      tags: [Attendance Scheduling]
+      summary: Create an effective-dated schedule assignment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleAssignmentRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/employee-invitations:
+    get:
+      operationId: listEmployeeInvitations
+      tags: [Employee Invitations]
+      summary: List employee invitation status (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createEmployeeInvitation
+      tags: [Employee Invitations]
+      summary: Invite a tenant employee by using the employee's HR Core email
+      description: Owner only. One pending invitation per employee. A delivery intent expires after 72 hours; resend/reinvite is limited to 3 per tenant+employee in a rolling 24-hour window, with a 60-second cooldown between all delivery intents. Quota/cooldown are transactionally enforced across owners, IPs, and invitation IDs.
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmployeeInvitationRequest' }
+      responses:
+        '202': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/attendance/employee-invitations/{invitation}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: invitation
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getEmployeeInvitation
+      tags: [Employee Invitations]
+      summary: Read invitation status (owner only)
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/employee-invitations/{invitation}/resend:
+    post:
+      operationId: resendEmployeeInvitation
+      tags: [Employee Invitations]
+      summary: Rotate invitation version and enqueue a resend (owner only)
+      description: Resend rotates token version and expiry. Expired invitations are terminal; issue a new invitation which counts as a reinvite. A 429 includes Retry-After for the authoritative quota or cooldown.
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: invitation
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/attendance/employee-invitations/{invitation}/cancel:
+    post:
+      operationId: cancelEmployeeInvitation
+      tags: [Employee Invitations]
+      summary: Cancel a pending invitation and outstanding delivery (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: invitation
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/auth/employee-invitations/{invitation}/register:
+    post:
+      operationId: registerFromEmployeeInvitation
+      tags: [Employee Invitations]
+      summary: Register an unverified user without creating tenant access
+      security: []
+      parameters:
+        - name: invitation
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmployeeInvitationRegistrationRequest' }
+      responses:
+        '202': { $ref: '#/components/responses/InvitationRegistrationAccepted' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/employee-invitations/{invitation}/accept:
+    post:
+      operationId: acceptEmployeeInvitation
+      tags: [Employee Invitations]
+      summary: Accept a single-use invitation after verified login
+      description: Requires an authenticated verified active account. Does not require X-Tenant-ID; after signature validation the server derives a tenant scope for this acceptance only. The signature binds purpose, invitation ID, tenant ID, token version, UTC expiry, and signing-key version. Owner accounts cannot accept into employee self-service. A retry from the same claimant returns the accepted resource only while membership and account link remain active; a different claimant receives 409 and no retry restores revoked access.
+      parameters:
+        - name: invitation
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmployeeInvitationAcceptanceRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/DomainError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/attendance/me/profile:
+    get:
+      operationId: getMyEmployeeProfile
+      tags: [Employee Attendance]
+      summary: Read the authenticated employee's allowlisted profile
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/me/account-link:
+    get:
+      operationId: getMyEmployeeAccountLinkStatus
+      tags: [Employee Attendance]
+      summary: Read only the authenticated user's employee-link status
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/employee-links/{link}/revoke:
+    post:
+      operationId: revokeEmployeeAccountLink
+      tags: [Employee Identity Links]
+      summary: Revoke an employee link and tenant membership (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: link
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmployeeLinkRevocationRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/employee-links:
+    get:
+      operationId: listEmployeeAccountLinks
+      tags: [Employee Identity Links]
+      summary: List employee link state/history (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/attendance/employee-links/{link}:
+    get:
+      operationId: getEmployeeAccountLink
+      tags: [Employee Identity Links]
+      summary: Read one tenant employee link (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: link
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/me/today:
+    get:
+      operationId: getMyAttendanceToday
+      tags: [Employee Attendance]
+      summary: Read the mapped employee's current local attendance occurrence and eligibility
+      description: Read-only. Returns the employee's open materialized occurrence first, including an overnight occurrence started on the previous local date; otherwise reports server-resolved schedule eligibility and may return occurrence null when the row has not yet been materialized. Does not create an occurrence.
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceToday' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/me/clock-in:
+    post:
+      operationId: clockIn
+      tags: [Employee Attendance]
+      summary: Submit an online clock-in with location observation and private selfie
+      description: The server derives the occurrence from the effective employee assignment, schedule assignment, schedule weekday/shift, location timezone, and server clock. The employee cannot submit an employee or occurrence ID and no employee occurrence-creation operation exists. An exact retry is idempotent; another request cannot create a second occurrence for the same tenant, employee, and local shift-start work_date. Without an effective scheduled working shift, no row is created and the request is rejected as NOT_SCHEDULED.
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/ClockCommandRequest' }
+            encoding:
+              selfie:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '201': { $ref: '#/components/responses/ClockCommandResult' }
+        '200': { $ref: '#/components/responses/ClockCommandResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/DomainError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/attendance/me/clock-out:
+    post:
+      operationId: clockOut
+      tags: [Employee Attendance]
+      summary: Submit an online clock-out with location observation and private selfie
+      description: The server resolves the authenticated employee's sole open occurrence and completes that same record; the request cannot select an occurrence. For overnight shifts, clock-out may be on the next local calendar date while the response retains the original shift-start work_date and occurrence ID.
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/ClockCommandRequest' }
+            encoding:
+              selfie:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '200': { $ref: '#/components/responses/ClockCommandResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/DomainError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/attendance/me/records:
+    get:
+      operationId: listMyAttendanceRecords
+      tags: [Employee Attendance]
+      summary: List the mapped employee's attendance history
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/FromDate'
+        - $ref: '#/components/parameters/ToDate'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/me/records/{record}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: record
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMyAttendanceRecord
+      tags: [Employee Attendance]
+      summary: Read one of the mapped employee's attendance records
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/me/records/{record}/adjustment-requests:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: record
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: createAttendanceAdjustmentRequest
+      tags: [Attendance Corrections]
+      summary: Submit a correction proposal without changing accepted attendance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdjustmentRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/me/adjustment-requests:
+    get:
+      operationId: listMyAttendanceAdjustmentRequests
+      tags: [Attendance Corrections]
+      summary: List the mapped employee's correction requests
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/attendance/records:
+    get:
+      operationId: listTenantAttendanceRecords
+      tags: [Attendance Reports]
+      summary: List tenant attendance records (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/FromDate'
+        - $ref: '#/components/parameters/ToDate'
+        - name: employee_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: work_location_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/records/{record}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: record
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getTenantAttendanceRecord
+      tags: [Attendance Reports]
+      summary: Read one tenant attendance record (owner only)
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/records/{record}/events/{event}/photo:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: record
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: event
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: downloadAttendancePhoto
+      tags: [Attendance Reports]
+      summary: Download a private attendance selfie after owner/subject authorization
+      responses:
+        '200':
+          description: Private image bytes with no-store and nosniff headers.
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/adjustment-requests:
+    get:
+      operationId: listTenantAttendanceAdjustmentRequests
+      tags: [Attendance Corrections]
+      summary: List tenant correction requests (owner only; no approve/reject operation)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/attendance/adjustment-requests/{request}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: request
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAttendanceAdjustmentRequest
+      tags: [Attendance Corrections]
+      summary: Read a correction request for its owner or subject employee
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/attendance/recaps/daily:
+    get:
+      operationId: getDailyAttendanceRecap
+      tags: [Attendance Reports]
+      summary: Read a paginated tenant daily recap (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/recaps/monthly:
+    get:
+      operationId: getMonthlyAttendanceRecap
+      tags: [Attendance Reports]
+      summary: Read a paginated tenant monthly recap (owner only)
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200': { $ref: '#/components/responses/AttendanceCollection' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum personal access token
+  parameters:
+    TenantId:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      description: Selects a tenant; authenticated membership is checked server-side.
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Binds this command to one employee, command, and request fingerprint.
+      schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]{1,128}$' }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    FromDate:
+      name: from
+      in: query
+      schema: { type: string, format: date }
+    ToDate:
+      name: to
+      in: query
+      schema: { type: string, format: date }
+  schemas:
+    AttendanceSettingsRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - max_gps_accuracy_meters
+        - capture_freshness_seconds
+        - early_clock_in_minutes
+        - late_clock_in_cutoff_minutes
+        - missing_clock_out_grace_minutes
+        - selfie_max_bytes
+      properties:
+        max_gps_accuracy_meters: { type: number, exclusiveMinimum: 0, maximum: 500 }
+        capture_freshness_seconds: { type: integer, minimum: 10, maximum: 600 }
+        early_clock_in_minutes: { type: integer, minimum: 0, maximum: 240 }
+        late_clock_in_cutoff_minutes: { type: integer, minimum: 0, maximum: 720 }
+        missing_clock_out_grace_minutes: { type: integer, minimum: 0, maximum: 720 }
+        selfie_max_bytes: { type: integer, minimum: 1, maximum: 5242880 }
+    LocationSettingsRequest:
+      type: object
+      additionalProperties: false
+      required: [timezone]
+      properties:
+        timezone: { type: string, examples: [Asia/Jakarta, Pacific/Auckland] }
+    ShiftBreak:
+      type: object
+      additionalProperties: false
+      required: [start_offset_minutes, end_offset_minutes, is_paid]
+      properties:
+        start_offset_minutes: { type: integer, minimum: 0, maximum: 2880 }
+        end_offset_minutes: { type: integer, minimum: 1, maximum: 2880 }
+        is_paid: { type: boolean }
+    ShiftRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, kind, breaks]
+      properties:
+        code: { type: string, maxLength: 50 }
+        name: { type: string, maxLength: 255 }
+        kind: { type: string, enum: [fixed, flexible] }
+        start_time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        end_time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        ends_next_day: { type: boolean }
+        earliest_start_time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        latest_start_time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        core_start_time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        core_end_time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        required_work_minutes: { type: integer, minimum: 1, maximum: 1440 }
+        late_grace_minutes: { type: integer, minimum: 0, maximum: 240 }
+        early_departure_grace_minutes: { type: integer, minimum: 0, maximum: 240 }
+        is_active: { type: boolean }
+        breaks:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/ShiftBreak' }
+    ScheduleDay:
+      type: object
+      additionalProperties: false
+      required: [day_of_week, is_working_day, shift_id]
+      properties:
+        day_of_week: { type: integer, minimum: 1, maximum: 7 }
+        is_working_day: { type: boolean }
+        shift_id: { type: [string, 'null'], format: uuid }
+    ScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, days]
+      properties:
+        code: { type: string, maxLength: 50 }
+        name: { type: string, maxLength: 255 }
+        is_active: { type: boolean }
+        days:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items: { $ref: '#/components/schemas/ScheduleDay' }
+    ScheduleAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [work_schedule_id, effective_from]
+      properties:
+        work_schedule_id: { type: string, format: uuid }
+        effective_from: { type: string, format: date }
+        effective_to: { type: [string, 'null'], format: date }
+    EmployeeInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [employee_id]
+      description: Recipient is the current email on the same-tenant HR Core employee record; no address is accepted from the caller.
+      properties:
+        employee_id: { type: string, format: uuid }
+    EmployeeInvitationRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required: [name, password, password_confirmation, invitation_token]
+      description: Email is derived from the invitation; registration creates no membership or tenant. A generic accepted response is returned for unknown, existing, disabled, expired, cancelled, or invalid invitation states and never discloses account existence.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        password: { type: string, format: password, minLength: 12 }
+        password_confirmation: { type: string, format: password, minLength: 12, maxLength: 255 }
+        invitation_token: { $ref: '#/components/schemas/EmployeeInvitationAcceptanceRequest/properties/invitation_token' }
+    EmployeeInvitationAcceptanceRequest:
+      type: object
+      additionalProperties: false
+      required: [invitation_token]
+      properties:
+        invitation_token:
+          type: object
+          additionalProperties: false
+          required: [expires, token_version, signing_key_version, signature]
+          description: Short-lived capability fields extracted from the invitation universal link. The signature covers purpose, invitation ID, tenant ID, token version, UTC expiry, and signing_key_version; never log or persist the capability.
+          properties:
+            expires: { type: integer, minimum: 1, description: Signed URL expiry as a Unix timestamp. }
+            token_version: { type: integer, minimum: 1 }
+            signing_key_version: { type: integer, minimum: 1 }
+            signature: { type: string, pattern: '^[a-f0-9]{64}$' }
+    EmployeeLinkRevocationRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 1000 }
+    ClockCommandRequest:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude, accuracy_meters, captured_at, selfie]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        accuracy_meters: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+        captured_at: { type: string, format: date-time }
+        device_id: { type: string, maxLength: 128, description: Untrusted installation risk signal. }
+        is_mock_location: { type: boolean, description: Untrusted client-reported risk signal. }
+        selfie:
+          type: string
+          format: binary
+          description: Required JPEG, PNG, or WebP image, maximum 5 MiB.
+          x-maxBytes: 5242880
+    AdjustmentRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 2000 }
+        proposed_clock_in_at: { type: [string, 'null'], format: date-time }
+        proposed_clock_out_at: { type: [string, 'null'], format: date-time }
+    AttendanceResource:
+      type: object
+      properties:
+        data: { type: object, additionalProperties: true }
+    AttendanceOccurrenceSummary:
+      type: object
+      additionalProperties: false
+      required: [id, work_date, timezone, status]
+      description: Attendance record ID is the stable identity of its one scheduled occurrence.
+      properties:
+        id: { type: string, format: uuid, description: Occurrence/attendance record ID; never accepted from an employee clock request. }
+        work_date: { type: string, format: date, description: Local date on which the scheduled shift starts. }
+        timezone: { type: string, description: IANA timezone from the effective work location. }
+        status: { type: string, enum: [scheduled, clocked_in, completed, absent, missing_clock_out] }
+        clocked_in_at: { type: [string, 'null'], format: date-time }
+        clocked_out_at: { type: [string, 'null'], format: date-time }
+    AttendanceCollection:
+      type: object
+      properties:
+        data: { type: array, items: { type: object, additionalProperties: true } }
+        links: { type: object }
+        meta: { type: object }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+        code: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+  responses:
+    InvitationRegistrationAccepted:
+      description: Generic response; does not reveal whether the account existed.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [message]
+            properties:
+              message: { type: string, const: "If the invitation can be used, continue by verifying your email and signing in." }
+    AttendanceResource:
+      description: Attendance resource.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AttendanceResource' }
+    AttendanceToday:
+      description: Current server-resolved occurrence/eligibility; this read does not materialize an occurrence. If no occurrence row exists yet, occurrence is null even when clock-in eligibility can be true.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [occurrence, candidate_work_date, timezone, can_clock_in, can_clock_out, reason]
+                properties:
+                  occurrence:
+                    oneOf:
+                      - { $ref: '#/components/schemas/AttendanceOccurrenceSummary' }
+                      - { type: 'null' }
+                  candidate_work_date: { type: [string, 'null'], format: date, description: Local shift-start date from the effective work location; null when no schedule candidate exists. }
+                  timezone: { type: [string, 'null'], description: IANA timezone from the effective work location. }
+                  can_clock_in: { type: boolean }
+                  can_clock_out: { type: boolean }
+                  reason: { type: [string, 'null'], enum: [not_scheduled, outside_window, already_clocked_in, completed, location_not_configured, not_eligible, null] }
+    ClockCommandResult:
+      description: Accepted clock command or exact idempotent retry; data.id and data.work_date remain the same for an overnight clock-out.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [id, work_date, timezone, status]
+                description: id is the occurrence/attendance record ID and is never chosen by the employee request.
+                properties:
+                  id: { type: string, format: uuid }
+                  work_date: { type: string, format: date, description: Local date on which the shift starts; retained on overnight clock-out. }
+                  timezone: { type: string, description: IANA timezone from the effective work location. }
+                  status: { type: string, enum: [scheduled, clocked_in, completed, absent, missing_clock_out] }
+                  clocked_in_at: { type: [string, 'null'], format: date-time }
+                  clocked_out_at: { type: [string, 'null'], format: date-time }
+                  arrival_status: { type: [string, 'null'], enum: [on_time, late, null] }
+                  departure_status: { type: [string, 'null'], enum: [on_time, early, null] }
+                  late_minutes: { type: integer, minimum: 0 }
+                  early_departure_minutes: { type: integer, minimum: 0 }
+                  worked_minutes: { type: integer, minimum: 0 }
+                  unpaid_break_minutes: { type: integer, minimum: 0 }
+                additionalProperties: true
+    AttendanceCollection:
+      description: Paginated attendance collection.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/AttendanceCollection' }
+    Unauthenticated:
+      description: Missing or invalid Sanctum bearer token.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Unverified account or missing owner/employee membership, link, or resource authorization.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource is not available in the selected tenant/employee context.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Invalid state transition, overlapping assignment, or idempotency conflict.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Request field validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DomainError:
+      description: Invitation validity, employee eligibility, missing effective schedule (NOT_SCHEDULED), attendance, GPS, capture, or image policy rejected the request. No occurrence is created for an ineligible unscheduled date.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PayloadTooLarge:
+      description: Request body or selfie exceeds the configured maximum.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Rate limit exceeded. Honor Retry-After when present.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

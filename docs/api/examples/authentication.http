@@ -1,0 +1,45 @@
+### Register. A 202 response does not authenticate the user.
+POST {{base_url}}/api/v1/auth/register
+Accept: application/json
+Content-Type: application/json
+
+{
+  "name": "Ayu Pratama",
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "password_confirmation": "{{password}}",
+  "tenant_name": "Example Company",
+  "device_name": "Flutter Android"
+}
+
+### Login after the email has been verified.
+POST {{base_url}}/api/v1/auth/login
+Accept: application/json
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "device_name": "Flutter Android"
+}
+
+### Get the authenticated user's public profile.
+GET {{base_url}}/api/v1/auth/me
+Accept: application/json
+Authorization: Bearer {{access_token}}
+
+### List the authenticated user's tenants.
+GET {{base_url}}/api/v1/tenants
+Accept: application/json
+Authorization: Bearer {{access_token}}
+
+### Resolve a tenant after verifying membership.
+GET {{base_url}}/api/v1/tenants/current
+Accept: application/json
+Authorization: Bearer {{access_token}}
+X-Tenant-ID: {{tenant_id}}
+
+### Revoke only the current personal access token.
+POST {{base_url}}/api/v1/auth/logout
+Accept: application/json
+Authorization: Bearer {{access_token}}
