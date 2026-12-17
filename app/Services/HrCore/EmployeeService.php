@@ -33,7 +33,7 @@ class EmployeeService
         ])->validate();
         $query = Employee::query()->where('tenant_id', $this->tenantId());
 
-        if (! empty($filters['search'])) {
+        if (isset($filters['search']) && trim($filters['search']) !== '') {
             $search = '%'.str_replace(['%', '_'], ['\\%', '\\_'], trim($filters['search'])).'%';
             $query->where(fn ($builder) => $builder
                 ->where('employee_number', 'like', $search)

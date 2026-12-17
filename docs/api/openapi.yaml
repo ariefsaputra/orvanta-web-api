@@ -2468,6 +2468,7 @@ paths:
                 captured_at: { type: string, format: date-time }
                 device_id: { type: string, maxLength: 128 }
                 is_mock_location: { type: boolean }
+                outside_geofence_reason: { type: string, maxLength: 1000, description: Required and nonblank when the server calculates that the location is outside the geofence. }
                 selfie: { type: string, format: binary }
       responses:
         '200': { $ref: '#/components/responses/HrResource' }
@@ -2506,6 +2507,7 @@ paths:
                 captured_at: { type: string, format: date-time }
                 device_id: { type: string, maxLength: 128 }
                 is_mock_location: { type: boolean }
+                outside_geofence_reason: { type: string, maxLength: 1000, description: Required and nonblank when the server calculates that the location is outside the geofence. }
                 selfie: { type: string, format: binary }
       responses:
         '200': { $ref: '#/components/responses/HrResource' }

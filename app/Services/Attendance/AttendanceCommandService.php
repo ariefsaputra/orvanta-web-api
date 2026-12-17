@@ -126,6 +126,7 @@ class AttendanceCommandService
                     (float) $input['latitude'],
                     (float) $input['longitude'],
                     (float) $input['accuracy_meters'],
+                    $input['outside_geofence_reason'] ?? null,
                 );
                 $this->assertClockInWindow($resolution, $policy, $now);
 
@@ -237,6 +238,9 @@ class AttendanceCommandService
                     'metadata' => [
                         'device_id_present' => isset($input['device_id']),
                         'is_mock_location' => filter_var($input['is_mock_location'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                        ...($gps['result'] === 'outside'
+                            ? ['outside_geofence_reason' => trim($input['outside_geofence_reason'])]
+                            : []),
                     ],
                 ]);
 
@@ -339,6 +343,7 @@ class AttendanceCommandService
                     (float) $input['latitude'],
                     (float) $input['longitude'],
                     (float) $input['accuracy_meters'],
+                    $input['outside_geofence_reason'] ?? null,
                 );
 
                 $shift = $this->shiftFromSnapshot($snapshot['shift']);
@@ -391,6 +396,9 @@ class AttendanceCommandService
                     'metadata' => [
                         'device_id_present' => isset($input['device_id']),
                         'is_mock_location' => filter_var($input['is_mock_location'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                        ...($gps['result'] === 'outside'
+                            ? ['outside_geofence_reason' => trim($input['outside_geofence_reason'])]
+                            : []),
                     ],
                 ]);
                 $this->photos->store($preparedPhoto, $path);
@@ -826,6 +834,9 @@ class AttendanceCommandService
             'is_mock_location' => filter_var($input['is_mock_location'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'selfie_sha256' => $photo['source_sha256'],
         ];
+        if (isset($input['outside_geofence_reason']) && trim($input['outside_geofence_reason']) !== '') {
+            $canonical['outside_geofence_reason'] = trim($input['outside_geofence_reason']);
+        }
 
         return hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR));
     }

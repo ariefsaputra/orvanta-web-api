@@ -430,6 +430,50 @@ class AttendanceEngineTest extends TestCase
         $this->assertSame([], Storage::disk('hr-private')->allFiles('attendance'));
     }
 
+    public function test_outside_geofence_punches_require_reason_and_are_audited_idempotently(): void
+    {
+        [, $user, $tenant] = $this->createSchedule();
+        $photo = UploadedFile::fake()->image('clock.jpg', 10, 10);
+        $withoutReason = $this->commandData($photo, ['latitude' => -6.21]);
+        $this->asEmployee($user, $tenant)
+            ->withHeader('Idempotency-Key', 'outside-blank')
+            ->post('/api/v1/attendance/me/clock-in', array_merge($withoutReason, ['outside_geofence_reason' => '   ']))
+            ->assertUnprocessable()->assertJsonPath('code', 'OUTSIDE_GEOFENCE');
+        $this->asEmployee($user, $tenant)
+            ->withHeader('Idempotency-Key', 'outside-long')
+            ->post('/api/v1/attendance/me/clock-in', array_merge($withoutReason, ['outside_geofence_reason' => str_repeat('x', 1001)]))
+            ->assertUnprocessable()->assertJsonValidationErrors('outside_geofence_reason');
+        $this->assertSame(0, AttendanceRecord::query()->count());
+
+        $clockIn = array_merge($withoutReason, ['outside_geofence_reason' => 'Working at client site']);
+        $first = $this->asEmployee($user, $tenant)
+            ->withHeader('Idempotency-Key', 'outside-in')
+            ->post('/api/v1/attendance/me/clock-in', $clockIn)
+            ->assertCreated()->assertJsonPath('data.location_validation.result', 'outside');
+        $event = AttendanceEvent::query()->where('event_type', 'clocked_in')->firstOrFail();
+        $this->assertSame('outside', $event->geofence_result);
+        $this->assertSame('Working at client site', $event->metadata['outside_geofence_reason']);
+        $this->asEmployee($user, $tenant)->withHeader('Idempotency-Key', 'outside-in')
+            ->post('/api/v1/attendance/me/clock-in', $clockIn)
+            ->assertOk()->assertExactJson($first->json());
+        $this->asEmployee($user, $tenant)->withHeader('Idempotency-Key', 'outside-in')
+            ->post('/api/v1/attendance/me/clock-in', array_merge($clockIn, ['outside_geofence_reason' => 'Different reason']))
+            ->assertStatus(409)->assertJsonPath('code', 'IDEMPOTENCY_KEY_REUSED');
+
+        Carbon::setTestNow('2026-11-12T10:00:00Z');
+        $clockOut = $this->commandData($photo, ['latitude' => -6.21]);
+        $this->asEmployee($user, $tenant)->withHeader('Idempotency-Key', 'outside-out-blank')
+            ->post('/api/v1/attendance/me/clock-out', $clockOut)
+            ->assertUnprocessable()->assertJsonPath('code', 'OUTSIDE_GEOFENCE');
+        $this->asEmployee($user, $tenant)->withHeader('Idempotency-Key', 'outside-out')
+            ->post('/api/v1/attendance/me/clock-out', array_merge($clockOut, ['outside_geofence_reason' => 'Still at client site']))
+            ->assertOk()->assertJsonPath('data.location_validation.result', 'outside');
+        $event = AttendanceEvent::query()->where('event_type', 'clocked_out')->firstOrFail();
+        $this->assertSame('Still at client site', $event->metadata['outside_geofence_reason']);
+        $this->assertSame(1, AttendanceRecord::query()->count());
+        $this->assertSame(3, AttendanceEvent::query()->count());
+    }
+
     public function test_selfie_source_size_must_fit_the_tenant_policy_before_image_reencoding(): void
     {
         [$owner, $user, $tenant] = $this->createSchedule();

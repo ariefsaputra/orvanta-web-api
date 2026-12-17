@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\LeaveType;
+use App\Models\OvertimeRequest;
 use App\Models\Payslip;
 use App\Models\Tenant;
 use App\Models\User;
@@ -84,6 +85,29 @@ class ReportSummaryTest extends TestCase
         $this->asUser($owner, $tenant)->getJson('/api/v1/reports/payslips?month=2026-02')
             ->assertOk()->assertJsonPath('data.published', 0);
         $this->asUser($employeeUser, $tenant)->getJson('/api/v1/reports/payslips?month=2026-01')->assertForbidden();
+    }
+
+    public function test_dashboard_summary_is_tenant_scoped_and_real(): void
+    {
+        [$tenant, $owner, $employee] = $this->fixture();
+        [$otherTenant, $otherOwner, $otherEmployee] = $this->fixture();
+        Employee::factory()->forTenant($tenant)->create(['status' => 'inactive']);
+        $type = LeaveType::factory()->forTenant($tenant)->create();
+        LeaveRequest::query()->create([
+            'tenant_id' => $tenant->id, 'employee_id' => $employee->id, 'leave_type_id' => $type->id,
+            'requested_by_user_id' => $owner->id, 'start_date' => today()->toDateString(), 'end_date' => today()->toDateString(),
+            'reason' => 'Personal', 'status' => 'approved', 'workflow_snapshot' => ['steps' => []], 'submitted_at' => now(),
+        ]);
+        OvertimeRequest::factory()->forEmployee($employee, $owner)->create();
+        OvertimeRequest::factory()->forEmployee($otherEmployee, $otherOwner)->create();
+
+        $this->asUser($owner, $tenant)->getJson('/api/v1/reports/dashboard')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('data.active_employees', 1)
+            ->assertJsonPath('data.present_today', 0)
+            ->assertJsonPath('data.active_leave', 1)
+            ->assertJsonPath('data.pending_overtime', 1);
     }
 
     public function test_reports_validate_dates_and_tenant_input(): void

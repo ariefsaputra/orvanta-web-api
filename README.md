@@ -62,6 +62,73 @@ To start over, use a separate disposable database rather than deleting existing
 records. The Flutter login screen may still be disabled until its integration
 is implemented.
 
+## Administrator portal
+
+Visit `/portal` to sign in with an existing verified, active account that has
+an active `owner` or `hr` tenant membership. The portal uses Laravel sessions;
+signing out ends the browser session. Access is checked again when opening the
+portal pages. The employee page uses the selected company's real employee data:
+owners and HR can view and create employees, while only owners can edit, change
+status, or archive them. Archiving requires a resigned or terminated status and
+no active contract; terminal statuses cannot be reversed. If the user belongs
+to multiple companies, select one before managing employees.
+
+The employee profile shows additional attendance-location records separately
+from the primary work location. Owners can create and archive these
+experimental records only in `local` or `testing` environments; HR can view
+them. They do not enable attendance at additional locations. Current or
+future records also restrict changes to the location's geofence and timezone.
+Use a disposable non-production database for this experiment.
+
+On Pengaturan, owners can select an existing location and schedule for the
+company's real attendance defaults. This first stage uses the existing attendance
+rules: an effective HR assignment is required, and its location overrides the
+default; the additional locations on the employee profile do not affect
+attendance yet. Saving creates an effective-dated configuration version and can
+affect actual attendance. A location, timezone, schedule, and shifts referenced
+by a default version cannot be edited in place. Owners can create a location
+with coordinates, geofence radius, and timezone in Pengaturan; configure
+schedules through the existing API before selecting a default.
+
+The location map sends the viewed map area to Overpass.ch for tiles and sends
+selected coordinates when the owner requests an address lookup. Set
+`OVERPASS_MAPS_PUBLIC_KEY` to a **maps-only** key restricted to the site's
+allowed referers; this key is visible to browsers. Set
+`OVERPASS_GEOCODING_KEY` separately on the server for reverse geocoding. Do not
+commit either key. Without a configured key, the corresponding feature reports
+that it is unavailable and coordinates or addresses can be entered manually.
+Check the provider's plan and commercial-use terms before deployment.
+
+The other dashboard and administration sections still show illustrative sample
+data, not company data or settings. Search on those pages only filters examples
+in the browser. Their administration actions, report exports, and settings
+changes are not yet implemented.
+
+For local simulation, the optional demo owner account described above can be
+used after the demo database has been migrated and seeded.
+
+## Vercel container preview
+
+The Vercel container configuration builds Laravel with FrankenPHP and compiles
+the Vite assets. It is an HTTP deployment foundation, not a production-ready
+deployment of the complete HRIS. In Vercel, use the repository root and the
+Container framework preset. Remove any existing Build Command or Output
+Directory overrides for the previous Vite deployment, then redeploy.
+
+Set `APP_KEY`, `APP_URL`, and the required application and MySQL environment
+variables in Vercel; do not upload `.env` files. Use a separate database and
+secrets for preview. Review migrations and run them separately against the
+intended database after approval; the container does not run migrations.
+
+Do not use real HR data yet. Private HR files currently use local storage, and
+attendance photo recovery requires a single host and local disk. These need an
+approved durable, private storage and concurrency design before scaling on
+Vercel. Email queues and the scheduler also need separately provisioned
+workers and scheduling; Vercel Hobby cron cannot run every minute. See the
+existing [deployment runbook](docs/development/phase-2-hr-core-deployment.md)
+and [outbox operations](docs/development/email-outbox-operations.md) for
+additional production controls.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

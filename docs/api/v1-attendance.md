@@ -277,14 +277,16 @@ their established behavior. The current record foreign key binds
 additional clock-in location as-is. The database design, backfill, safe
 rollback and concurrent migration strategy require review before deployment.
 The additive `employee_attendance_location_assignments` table migration has
-been applied to the local MySQL database, but does not enable any management
-route or change clocking. An internal service now creates, edits and archives
+been applied to the local MySQL database, but does not change clocking.
+An internal service now creates, edits and archives
 additional assignments transactionally, validates local dates and overlaps,
 and writes audit events. It refuses archival while an occurrence is open.
 Current or future additional assignments also protect their location's
 geofence and timezone against changes. These internal operations are not
 exposed as API endpoints, do not grant attendance eligibility, and must not be
-used as a production integration. The record/event, flexible-shift, and engine
+used as a production integration. The session-based employee profile can create
+and archive experimental records only in `local` and `testing` environments.
+The record/event, flexible-shift, and engine
 changes are not implemented.
 
 ### Decisions required before implementation
@@ -513,6 +515,7 @@ Current employee profile is an allowlisted HR Core projection, not a generic emp
 - `Authorization`, `X-Tenant-ID`, `Accept: application/json`.
 - Required `Idempotency-Key`: bounded printable opaque value (1–128 chars).
 - `multipart/form-data` fields: `latitude` (−90..90), `longitude` (−180..180), `accuracy_meters` (finite positive number), `captured_at` (RFC 3339 instant), optional `device_id` (random app installation identifier, treated as untrusted), optional `is_mock_location` (untrusted boolean risk signal), and `selfie` (JPEG/PNG/WebP, up to 5 MiB).
+- `outside_geofence_reason` is a string of at most 1000 characters, required and nonblank when the server calculates that the submitted GPS point is outside the applicable geofence. Without it, the command returns `422 OUTSIDE_GEOFENCE`; a new command with a reason may then be submitted. Successful outside punches are accepted immediately and record the reason and `outside` result in the immutable event. GPS accuracy, capture freshness, selfie and eligibility rules remain enforced. The reason is part of the idempotency fingerprint.
 - No employee ID, tenant ID, location ID, shift ID, official clock timestamp, work duration, geofence result, or late/early value.
 
 Example request (photo omitted):

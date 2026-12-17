@@ -52,6 +52,7 @@ Status: partial implementation. Employee invitation/account-linking, schedule-ma
 - Require the location to be active, assigned to the employee on the occurrence date, and configured with timezone and geofence data.
 - Rate-limit punches and log sanitized rejection codes; use server UTC receipt time.
 - Persist accepted coordinates, reported accuracy, server-computed distance, and validation outcome only as permitted by the approved privacy policy.
+- An outside-radius self-service punch requires a nonblank reason, recorded with the outside result in its immutable event; it does not bypass other eligibility, GPS, or selfie checks.
 
 ### Risk signals, not proof
 

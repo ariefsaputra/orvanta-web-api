@@ -17,12 +17,9 @@ return new class extends Migration
         });
 
         Schema::table('attendance_records', function (Blueprint $table): void {
-            $table->dropForeign([
-                'tenant_id',
-                'employee_assignment_id',
-                'employee_id',
-                'work_location_id',
-            ]);
+            $table->dropForeign(DB::getDriverName() === 'sqlite'
+                ? ['tenant_id', 'employee_assignment_id', 'employee_id', 'work_location_id']
+                : 'attendance_records_hr_assignment_fk');
             $table->uuid('employee_schedule_assignment_id')->nullable()->change();
             $table->uuid('attendance_default_configuration_id')
                 ->nullable()
@@ -58,15 +55,12 @@ return new class extends Migration
         }
 
         Schema::table('attendance_records', function (Blueprint $table): void {
-            $table->dropForeign([
-                'tenant_id',
-                'employee_assignment_id',
-                'employee_id',
-            ]);
-            $table->dropForeign([
-                'tenant_id',
-                'attendance_default_configuration_id',
-            ]);
+            $table->dropForeign(DB::getDriverName() === 'sqlite'
+                ? ['tenant_id', 'employee_assignment_id', 'employee_id']
+                : 'attendance_records_hr_assignment_fk');
+            $table->dropForeign(DB::getDriverName() === 'sqlite'
+                ? ['tenant_id', 'attendance_default_configuration_id']
+                : 'attendance_records_default_configuration_fk');
             $table->dropIndex('attendance_records_default_configuration_index');
             $table->dropColumn('attendance_default_configuration_id');
             $table->uuid('employee_schedule_assignment_id')->nullable(false)->change();

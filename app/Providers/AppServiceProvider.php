@@ -83,6 +83,17 @@ class AppServiceProvider extends ServiceProvider
             return $limits;
         });
 
+        RateLimiter::for('portal-login', function (Request $request): array {
+            $email = Str::lower(trim((string) $request->input('email')));
+            $emailKey = hash_hmac('sha256', $email, (string) config('app.key'));
+
+            return [
+                Limit::perMinute(30)->by('portal-login-ip:'.$request->ip()),
+                Limit::perMinute(10)->by('portal-login-email:'.$emailKey),
+                Limit::perMinute(5)->by('portal-login-email-ip:'.$request->ip().'|'.$emailKey),
+            ];
+        });
+
         RateLimiter::for('auth-resend-verification', function (Request $request): array {
             $email = Str::lower(trim((string) $request->input('email')));
             $emailKey = hash_hmac('sha256', $email, (string) config('app.key'));

@@ -5,6 +5,7 @@ use App\Exceptions\OvertimeException;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureEmployeeMembership;
 use App\Http\Middleware\EnsureTenantOwner;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveTenantContext;
 use App\Services\Attendance\AttendanceCommandException;
 use App\Services\Authentication\EmployeeInvitationException;
@@ -23,6 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withCommands()
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [
+            HandleInertiaRequests::class,
+        ]);
+
         $middleware->alias([
             'account.active' => EnsureActiveUser::class,
             'tenant.employee' => EnsureEmployeeMembership::class,

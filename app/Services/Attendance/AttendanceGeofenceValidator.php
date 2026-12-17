@@ -8,7 +8,7 @@ use App\Models\WorkLocation;
 class AttendanceGeofenceValidator
 {
     /**
-     * @return array{distance_meters: float, result: 'inside'}
+     * @return array{distance_meters: float, result: 'inside'|'outside'}
      */
     public function validate(
         WorkLocation $location,
@@ -16,6 +16,7 @@ class AttendanceGeofenceValidator
         float $latitude,
         float $longitude,
         float $accuracyMeters,
+        ?string $outsideReason = null,
     ): array {
         if (! $location->is_active
             || $location->latitude === null
@@ -54,7 +55,8 @@ class AttendanceGeofenceValidator
             (float) $location->latitude,
             (float) $location->longitude,
         );
-        if ($distance > (int) $location->geofence_radius_meters) {
+        $outside = $distance > (int) $location->geofence_radius_meters;
+        if ($outside && ($outsideReason === null || trim($outsideReason) === '')) {
             throw new AttendanceCommandException(
                 'OUTSIDE_GEOFENCE',
                 422,
@@ -64,7 +66,7 @@ class AttendanceGeofenceValidator
 
         return [
             'distance_meters' => $distance,
-            'result' => 'inside',
+            'result' => $outside ? 'outside' : 'inside',
         ];
     }
 

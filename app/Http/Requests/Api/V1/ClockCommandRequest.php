@@ -24,6 +24,7 @@ class ClockCommandRequest extends FormRequest
             ],
             'device_id' => ['nullable', 'string', 'max:128'],
             'is_mock_location' => ['nullable', 'boolean'],
+            'outside_geofence_reason' => ['nullable', 'string', 'max:1000'],
             'selfie' => ['required', 'file', 'mimetypes:image/jpeg,image/png,image/webp', 'max:5120'],
             'tenant_id' => ['prohibited'],
             'employee_id' => ['prohibited'],

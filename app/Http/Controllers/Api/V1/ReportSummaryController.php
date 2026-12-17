@@ -12,6 +12,11 @@ use Illuminate\Support\Carbon;
 
 class ReportSummaryController extends Controller
 {
+    public function dashboard(ReportSummaryRequest $request, ReportSummaryService $reports): JsonResponse
+    {
+        return $this->response($reports->dashboard($this->user($request)));
+    }
+
     public function activeEmployees(ReportSummaryRequest $request, ReportSummaryService $reports): JsonResponse
     {
         return $this->response($reports->activeEmployees($this->user($request)));
